@@ -1,5 +1,6 @@
 #include "tokenizer.h"
 #include <assert.h>
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,8 +43,13 @@ static int is_word_break(char c) {
 }
 
 static Token tok_eol(void) { return (Token){.type = TOK_EOL}; }
-static Token tok_redir_out(void) {
-  return (Token){.type = TOK_REDIR_OUT, .value.redir.fd = 1};
+static Token tok_redir_out(int flags) {
+  return (Token){
+      .type = TOK_REDIR_OUT, .value.redir.fd = 1, .value.redir.flags = flags};
+}
+static Token tok_redir_in(int flags) {
+  return (Token){
+      .type = TOK_REDIR_IN, .value.redir.fd = 0, .value.redir.flags = flags};
 }
 
 static int tok_word(Token *out, const char *s, size_t len) {
@@ -56,12 +62,20 @@ static int tok_word(Token *out, const char *s, size_t len) {
   return 0;
 }
 
+static char peek_ahead(const char *line, size_t n, size_t i) {
+  if (i + 1 >= n)
+    return '\0';
+  return line[i + 1];
+}
+
+static void advance_cursor(size_t *cursor) { (*cursor)++; }
+
 ssize_t tokenize(char *line, size_t n, TokenVec *token_vec) {
   size_t i = 0;
 
   while (i < n) {
     while (i < n && (is_blank(line[i]))) {
-      i++;
+      advance_cursor(&i);
     }
 
     if (i >= n)
@@ -71,17 +85,62 @@ ssize_t tokenize(char *line, size_t n, TokenVec *token_vec) {
       if (push_token(token_vec, tok_eol()) != 0) {
         return -1;
       }
-      i++;
+      advance_cursor(&i);
     } else if (line[i] == '>') {
-      if (push_token(token_vec, tok_redir_out()) != 0) {
+      int flags = O_WRONLY | O_CREAT;
+
+      if (peek_ahead(line, n, i) == '>') {
+
+        flags = flags | O_APPEND;
+        advance_cursor(&i);
+      } else {
+        flags = flags | O_TRUNC;
+      }
+
+      if (push_token(token_vec, tok_redir_out(flags)) != 0) {
         return -1;
       }
-      i++;
-    } else {
+      advance_cursor(&i);
+    } else if (line[i] == '<') {
+      int flags = O_RDONLY;
 
+      if (push_token(token_vec, tok_redir_in(flags)) != 0) {
+        return -1;
+      }
+      advance_cursor(&i);
+    } else if (line[i] == '|') {
+      Token tok = (Token){.type = TOK_PIPE};
+
+      if (peek_ahead(line, n, i) == '|') {
+        tok.type = TOK_OR;
+        advance_cursor(&i);
+      }
+
+      if (push_token(token_vec, tok) != 0) {
+        return -1;
+      }
+      advance_cursor(&i);
+    } else if (line[i] == '&') {
+
+      Token tok = (Token){.type = TOK_BACKGROUND};
+      if (peek_ahead(line, n, i) == '&') {
+        tok.type = TOK_AND;
+        advance_cursor(&i);
+      }
+
+      if (push_token(token_vec, tok) != 0) {
+        return -1;
+      }
+      advance_cursor(&i);
+    } else if (line[i] == ';') {
+      if (push_token(token_vec, (Token){.type = TOK_SEQUENCE}) != 0) {
+        return -1;
+      }
+      advance_cursor(&i);
+    } else {
       size_t start = i;
       while ((i < n) && !is_word_break(line[i])) {
-        (i)++;
+        advance_cursor(&i);
       }
 
       Token tok;

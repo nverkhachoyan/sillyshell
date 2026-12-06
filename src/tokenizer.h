@@ -6,7 +6,17 @@
 
 #define DEFAULT_CAP 8
 
-typedef enum { TOK_WORD, TOK_REDIR_OUT, TOK_EOL } TokenType;
+typedef enum {
+  TOK_WORD,
+  TOK_REDIR_OUT,
+  TOK_REDIR_IN,
+  TOK_PIPE,
+  TOK_OR,
+  TOK_BACKGROUND,
+  TOK_AND,
+  TOK_SEQUENCE,
+  TOK_EOL
+} TokenType;
 
 typedef struct WordPayload {
   char *data;
