@@ -38,8 +38,11 @@ static int push_token(TokenVec *v, Token t) {
 }
 
 static int is_blank(char c) { return c == ' ' || c == '\t'; }
-static int is_word_break(char c) {
-  return is_blank(c) || c == '\n' || c == '>';
+static int is_operator_start(char c) {
+  return c == '>' || c == '<' || c == '|' || c == '&' || c == ';';
+}
+static int is_word_char(char c) {
+  return !(is_blank(c) || c == '\n' || is_operator_start(c));
 }
 
 static Token tok_eol(void) { return (Token){.type = TOK_EOL}; }
@@ -139,9 +142,10 @@ ssize_t tokenize(char *line, size_t n, TokenVec *token_vec) {
       advance_cursor(&i);
     } else {
       size_t start = i;
-      while ((i < n) && !is_word_break(line[i])) {
+      while ((i < n) && is_word_char(line[i])) {
         advance_cursor(&i);
       }
+      assert(i > start); // At least one word character must have been consumed
 
       Token tok;
       if (tok_word(&tok, line + start, i - start) == -1)
