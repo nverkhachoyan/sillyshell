@@ -15,6 +15,7 @@ typedef enum {
   TOK_BACKGROUND,
   TOK_AND,
   TOK_SEQUENCE,
+  TOK_HEREDOC,
   TOK_EOL
 } TokenType;
 
@@ -44,7 +45,7 @@ typedef struct TokenVec {
   size_t cap;
 } TokenVec;
 
-ssize_t tokenize(char *line, size_t n, TokenVec *token_vec);
+ssize_t tokenize(const char *line, size_t n, TokenVec *token_vec);
 int free_token_vec(TokenVec *v);
 
 #endif /* TOKENIZER_H */

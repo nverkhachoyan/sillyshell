@@ -2,9 +2,32 @@
 #include <assert.h>
 #include <fcntl.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+typedef struct OperatorEntry {
+  Token single;
+  Token doubled;
+} OperatorEntry;
+
+static const OperatorEntry operators[256] = {
+    ['|'] = {.single = {.type = TOK_PIPE}, .doubled = {.type = TOK_OR}},
+    ['&'] = {.single = {.type = TOK_BACKGROUND}, .doubled = {.type = TOK_AND}},
+    [';'] = {.single = {.type = TOK_SEQUENCE}},
+    ['>'] = {.single = {.type = TOK_REDIR_OUT,
+                        .value.redir = {.fd = 1,
+                                        .flags = O_WRONLY | O_CREAT | O_TRUNC}},
+             .doubled = {.type = TOK_REDIR_OUT,
+                         .value.redir = {.fd = 1,
+                                         .flags =
+                                             O_WRONLY | O_CREAT | O_APPEND}}},
+    ['<'] = {.single = {.type = TOK_REDIR_IN,
+                        .value.redir.fd = 0,
+                        .value.redir.flags = O_RDONLY},
+             .doubled = {.type = TOK_HEREDOC, .value.redir.fd = 0}},
+    ['\n'] = {.single = {.type = TOK_EOL}}};
+
+static_assert(TOK_WORD == 0, "unlisted operators rely on TOK_WORD being 0");
 
 static int push_token(TokenVec *v, Token t) {
   assert(v != NULL);
@@ -38,21 +61,11 @@ static int push_token(TokenVec *v, Token t) {
 }
 
 static int is_blank(char c) { return c == ' ' || c == '\t'; }
-static int is_operator_start(char c) {
-  return c == '>' || c == '<' || c == '|' || c == '&' || c == ';';
+static int is_operator(unsigned char c) {
+  return operators[c].single.type != TOK_WORD;
 }
 static int is_word_char(char c) {
-  return !(is_blank(c) || c == '\n' || is_operator_start(c));
-}
-
-static Token tok_eol(void) { return (Token){.type = TOK_EOL}; }
-static Token tok_redir_out(int flags) {
-  return (Token){
-      .type = TOK_REDIR_OUT, .value.redir.fd = 1, .value.redir.flags = flags};
-}
-static Token tok_redir_in(int flags) {
-  return (Token){
-      .type = TOK_REDIR_IN, .value.redir.fd = 0, .value.redir.flags = flags};
+  return !is_blank(c) && !is_operator((unsigned char)c);
 }
 
 static int tok_word(Token *out, const char *s, size_t len) {
@@ -73,7 +86,7 @@ static char peek_ahead(const char *line, size_t n, size_t i) {
 
 static void advance_cursor(size_t *cursor) { (*cursor)++; }
 
-ssize_t tokenize(char *line, size_t n, TokenVec *token_vec) {
+ssize_t tokenize(const char *line, size_t n, TokenVec *token_vec) {
   size_t i = 0;
 
   while (i < n) {
@@ -84,62 +97,21 @@ ssize_t tokenize(char *line, size_t n, TokenVec *token_vec) {
     if (i >= n)
       break;
 
-    if (line[i] == '\n') {
-      if (push_token(token_vec, tok_eol()) != 0) {
-        return -1;
-      }
+    unsigned char current = line[i];
+    unsigned char next = peek_ahead(line, n, i);
+
+    if (is_operator(current)) {
+      Token tok = operators[current].single;
       advance_cursor(&i);
-    } else if (line[i] == '>') {
-      int flags = O_WRONLY | O_CREAT;
 
-      if (peek_ahead(line, n, i) == '>') {
-
-        flags = flags | O_APPEND;
-        advance_cursor(&i);
-      } else {
-        flags = flags | O_TRUNC;
-      }
-
-      if (push_token(token_vec, tok_redir_out(flags)) != 0) {
-        return -1;
-      }
-      advance_cursor(&i);
-    } else if (line[i] == '<') {
-      int flags = O_RDONLY;
-
-      if (push_token(token_vec, tok_redir_in(flags)) != 0) {
-        return -1;
-      }
-      advance_cursor(&i);
-    } else if (line[i] == '|') {
-      Token tok = (Token){.type = TOK_PIPE};
-
-      if (peek_ahead(line, n, i) == '|') {
-        tok.type = TOK_OR;
+      if (current == next && operators[current].doubled.type != TOK_WORD) {
+        tok = operators[current].doubled;
         advance_cursor(&i);
       }
 
       if (push_token(token_vec, tok) != 0) {
         return -1;
       }
-      advance_cursor(&i);
-    } else if (line[i] == '&') {
-
-      Token tok = (Token){.type = TOK_BACKGROUND};
-      if (peek_ahead(line, n, i) == '&') {
-        tok.type = TOK_AND;
-        advance_cursor(&i);
-      }
-
-      if (push_token(token_vec, tok) != 0) {
-        return -1;
-      }
-      advance_cursor(&i);
-    } else if (line[i] == ';') {
-      if (push_token(token_vec, (Token){.type = TOK_SEQUENCE}) != 0) {
-        return -1;
-      }
-      advance_cursor(&i);
     } else {
       size_t start = i;
       while ((i < n) && is_word_char(line[i])) {
@@ -167,8 +139,7 @@ int free_token_vec(TokenVec *v) {
     }
   }
 
-  if (v->arr != NULL)
-    free(v->arr);
+  free(v->arr);
 
   v->arr = NULL;
   v->len = 0;
