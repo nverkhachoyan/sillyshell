@@ -4,6 +4,8 @@ CFLAGS = -Wall -Wextra -g -fsanitize=address,undefined
 someshell: src/main.o src/tokenizer.o
 	$(CC) $(CFLAGS) -o $@ $^
 
+src/main.o src/tokenizer.o: src/tokenizer.h
+
 test_tokenizer: tests/test_tokenizer.o src/tokenizer.o
 	$(CC) $(CFLAGS) -o $@ $^
 
