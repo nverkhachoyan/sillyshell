@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <fcntl.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -86,7 +87,7 @@ static char peek_ahead(const char *line, size_t n, size_t i) {
 
 static void advance_cursor(size_t *cursor) { (*cursor)++; }
 
-ssize_t tokenize(const char *line, size_t n, TokenVec *token_vec) {
+int tokenize(const char *line, size_t n, TokenVec *token_vec) {
   size_t i = 0;
 
   while (i < n) {
@@ -132,7 +133,7 @@ ssize_t tokenize(const char *line, size_t n, TokenVec *token_vec) {
   return 0;
 }
 
-int free_token_vec(TokenVec *v) {
+void free_token_vec(TokenVec *v) {
   for (size_t i = 0; i < v->len; i++) {
     if (v->arr[i].type == TOK_WORD) {
       free(v->arr[i].value.word.data);
@@ -144,6 +145,59 @@ int free_token_vec(TokenVec *v) {
   v->arr = NULL;
   v->len = 0;
   v->cap = 0;
+}
 
-  return 0;
+const char *token_type_name(TokenType type) {
+  switch (type) {
+  case TOK_WORD:
+    return "WORD";
+  case TOK_REDIR_OUT:
+    return "REDIR_OUT";
+  case TOK_REDIR_IN:
+    return "REDIR_IN";
+  case TOK_PIPE:
+    return "PIPE";
+  case TOK_OR:
+    return "OR";
+  case TOK_BACKGROUND:
+    return "BACKGROUND";
+  case TOK_AND:
+    return "AND";
+  case TOK_SEQUENCE:
+    return "SEQUENCE";
+  case TOK_HEREDOC:
+    return "HEREDOC";
+  case TOK_EOL:
+    return "EOL";
+  }
+  return "UNKNOWN";
+}
+
+void print_token(FILE *out, const Token *t) {
+  fprintf(out, "%s", token_type_name(t->type));
+
+  switch (t->type) {
+  case TOK_WORD:
+    fprintf(out, "(\"%s\")", t->value.word.data);
+    break;
+  case TOK_REDIR_OUT:
+    fprintf(out, "(fd=%d, %s)", t->value.redir.fd,
+            (t->value.redir.flags & O_APPEND) ? "append" : "truncate");
+    break;
+  case TOK_REDIR_IN:
+  case TOK_HEREDOC:
+    fprintf(out, "(fd=%d)", t->value.redir.fd);
+    break;
+  default:
+    break;
+  }
+}
+
+void print_token_vec(FILE *out, const TokenVec *v) {
+  fprintf(out, "tokens (%zu):\n", v->len);
+  for (size_t i = 0; i < v->len; i++) {
+    fprintf(out, "  [%zu] ", i);
+    print_token(out, &v->arr[i]);
+    fputc('\n', out);
+  }
 }

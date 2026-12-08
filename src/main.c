@@ -17,14 +17,13 @@ int main(void) {
       exit(EXIT_FAILURE);
     }
 
+    if (getenv("SOMESHELL_DEBUG")) {
+      print_token_vec(stderr, &v);
+    }
+
     if ((v.len > 0) && v.arr[0].type == TOK_WORD &&
         (strcmp(v.arr[0].value.word.data, "exit") == 0)) {
       break;
-    }
-
-    printf("TOKEN COUNT: %ld\n", v.len);
-    for (int i = 0; i < v.len; i++) {
-      printf("TOKEN TYPE: %d\n", v.arr[i].type);
     }
 
     printf("$ ");

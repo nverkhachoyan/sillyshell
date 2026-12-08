@@ -2,6 +2,7 @@
 #define TOKENIZER_H
 
 #include <stddef.h>
+#include <stdio.h>
 #include <sys/types.h>
 
 #define DEFAULT_CAP 8
@@ -45,7 +46,10 @@ typedef struct TokenVec {
   size_t cap;
 } TokenVec;
 
-ssize_t tokenize(const char *line, size_t n, TokenVec *token_vec);
-int free_token_vec(TokenVec *v);
+int tokenize(const char *line, size_t n, TokenVec *token_vec);
+const char *token_type_name(TokenType type);
+void print_token(FILE *out, const Token *t);
+void print_token_vec(FILE *out, const TokenVec *v);
+void free_token_vec(TokenVec *v);
 
 #endif /* TOKENIZER_H */
