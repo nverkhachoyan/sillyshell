@@ -46,7 +46,22 @@ typedef struct TokenVec {
   size_t cap;
 } TokenVec;
 
-int tokenize(const char *line, size_t n, TokenVec *token_vec);
+typedef enum TokenizeResult {
+  TOKENIZE_OK,
+  TOKENIZE_SYNTAX_ERR,
+  TOKENIZE_OUT_OF_MEM_ERR
+} TokenizeResult;
+
+/*
+ * Split the first n bytes of line into tokens.
+ *
+ * line need not be NUL-terminated.
+ * token_vec must be empty on entry.
+ * On TOKENIZE_OK it holds the tokens and caller must free with
+ * free_token_vec(). On any error, token_vec is left empty.
+ */
+TokenizeResult tokenize(const char *line, size_t n, TokenVec *token_vec);
+const char *tokenize_strerror(TokenizeResult e);
 const char *token_type_name(TokenType type);
 void print_token(FILE *out, const Token *t);
 void print_token_vec(FILE *out, const TokenVec *v);

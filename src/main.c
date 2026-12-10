@@ -5,16 +5,37 @@
 #include <unistd.h>
 
 int main(void) {
+  int status = EXIT_SUCCESS;
   char *line = NULL;
   size_t cap = 0;
   ssize_t nread;
   TokenVec v = {0};
 
-  printf("$ ");
-  while ((nread = getline(&line, &cap, stdin)) != -1) {
-    if (tokenize(line, nread, &v) == -1) {
-      fprintf(stderr, "Tokenize failed, catastrophic error!!\n");
-      exit(EXIT_FAILURE);
+  for (;;) {
+    printf("$ ");
+    fflush(stdout);
+    nread = getline(&line, &cap, stdin);
+    if (nread == -1) {
+      if (!feof(stdin)) {
+        perror("someshell: getline");
+        status = EXIT_FAILURE;
+      } else {
+        printf("\n");
+      }
+
+      break;
+    }
+
+    TokenizeResult tokenize_result = tokenize(line, nread, &v);
+    if (tokenize_result != TOKENIZE_OK) {
+      fprintf(stderr, "%s\n", tokenize_strerror(tokenize_result));
+
+      if (tokenize_result == TOKENIZE_OUT_OF_MEM_ERR) {
+        status = EXIT_FAILURE;
+        break;
+      }
+
+      continue;
     }
 
     if (getenv("SOMESHELL_DEBUG")) {
@@ -26,13 +47,11 @@ int main(void) {
       break;
     }
 
-    printf("$ ");
     free_token_vec(&v);
   }
 
   free(line);
   free_token_vec(&v);
 
-  printf("\n");
-  exit(EXIT_SUCCESS);
+  exit(status);
 }

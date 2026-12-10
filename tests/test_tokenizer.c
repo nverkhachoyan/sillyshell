@@ -16,7 +16,7 @@ static void test_tokens(const char *input, const char *expected) {
     exit(EXIT_FAILURE);
   }
 
-  if (tokenize(input, strlen(input), &v) != 0) {
+  if (tokenize(input, strlen(input), &v) != TOKENIZE_OK) {
     fprintf(out, "ERROR");
   } else {
     print_token_vec(out, &v);
