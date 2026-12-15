@@ -76,56 +76,63 @@ static char peek_ahead(const char *line, size_t n, size_t i) {
 
 static void advance_cursor(size_t *cursor) { (*cursor)++; }
 
+static int malloc_word_token(Token *out, const char *s, size_t len) {
+  char *copy = malloc(len + 1);
+  if (copy == NULL)
+    return -1;
+  memcpy(copy, s, len);
+  copy[len] = '\0';
+  *out = (Token){.type = TOK_WORD, .value.word = {.data = copy, .len = len}};
+  return 0;
+}
+
 static TokenizeResult tokenize_word(const char *line, size_t n, TokenVec *v,
                                     size_t *cursor) {
-  size_t buf_size = n - *cursor;
-  size_t buf_len = 0;
-
-  char *buf = malloc(buf_size + 1);
-  if (buf == NULL)
-    return TOKENIZE_OUT_OF_MEM_ERR;
-
+  size_t start = *cursor;
   char quote = '\0';
 
   while (*cursor < n) {
-    if (is_quote(line[*cursor])) {
-      // Opening quote
-      if (is_NUL(quote)) {
-        quote = line[*cursor];
-        advance_cursor(cursor);
-        continue;
+    if (quote != '\'' && line[*cursor] == '\\') {
+      if (*cursor + 2 == n && line[*cursor + 1] == '\n') {
+        return TOKENIZE_SYNTAX_ERR;
       }
 
-      // Closing quote
-      if (line[*cursor] == quote) {
+      if (*cursor + 1 == n) {
+        return TOKENIZE_SYNTAX_ERR;
+      }
+
+      advance_cursor(cursor);
+      advance_cursor(cursor);
+      continue;
+    }
+
+    if (is_quote(line[*cursor])) {
+      if (is_NUL(quote)) { // Opening quote
+        quote = line[*cursor];
+      } else if (line[*cursor] == quote) { // Closing quote
         quote = '\0';
-        advance_cursor(cursor);
-        continue;
       }
     }
 
     if (is_NUL(quote) && (is_blank(line[*cursor]) ||
                           is_operator((unsigned char)line[*cursor]))) {
       break;
-    } else {
-      buf[buf_len] = line[*cursor];
-      buf_len++;
-      advance_cursor(cursor);
     }
+
+    advance_cursor(cursor);
   }
 
   if (quote != '\0') {
-    free(buf);
     return TOKENIZE_SYNTAX_ERR;
   }
 
-  buf[buf_len] = '\0';
+  Token tok;
+  if (malloc_word_token(&tok, line + start, *cursor - start) == -1) {
+    return TOKENIZE_OUT_OF_MEM_ERR;
+  }
 
-  Token tok = {.type = TOK_WORD, .value.word = {.data = buf, .len = buf_len}};
   if (push_token(v, tok) == -1) {
-    tok.value.word.data = NULL;
-    tok.value.word.len = 0;
-    free(buf);
+    free(tok.value.word.data);
     return TOKENIZE_OUT_OF_MEM_ERR;
   }
 

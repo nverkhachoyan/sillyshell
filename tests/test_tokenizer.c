@@ -133,59 +133,59 @@ static void test_quoted_words() {
   test_tokens(" \"", "syntax error\n");
 
   test_tokens("\"\"", "tokens (1):\n"
-                      "  [0] WORD(\"\")\n");
+                      "  [0] WORD(\"\"\"\")\n");
 
   test_tokens("\"a\"b", "tokens (1):\n"
-                        "  [0] WORD(\"ab\")\n");
+                        "  [0] WORD(\"\"a\"b\")\n");
 
   test_tokens("\"a\" b", "tokens (2):\n"
-                         "  [0] WORD(\"a\")\n"
+                         "  [0] WORD(\"\"a\"\")\n"
                          "  [1] WORD(\"b\")\n");
 
   test_tokens("a\"b\"", "tokens (1):\n"
-                        "  [0] WORD(\"ab\")\n");
+                        "  [0] WORD(\"a\"b\"\")\n");
 
   test_tokens("--name=\"x y\"", "tokens (1):\n"
-                                "  [0] WORD(\"--name=x y\")\n");
+                                "  [0] WORD(\"--name=\"x y\"\")\n");
 
   test_tokens("\"\"hello world\"\"", "tokens (2):\n"
-                                     "  [0] WORD(\"hello\")\n"
-                                     "  [1] WORD(\"world\")\n");
+                                     "  [0] WORD(\"\"\"hello\")\n"
+                                     "  [1] WORD(\"world\"\"\")\n");
 
   test_tokens("\"\"\"\"", "tokens (1):\n"
-                          "  [0] WORD(\"\")\n");
+                          "  [0] WORD(\"\"\"\"\"\")\n");
 
   test_tokens("'' ''", "tokens (2):\n"
-                       "  [0] WORD(\"\")\n"
-                       "  [1] WORD(\"\")\n");
+                       "  [0] WORD(\"''\")\n"
+                       "  [1] WORD(\"''\")\n");
 }
 
 static void test_quotes_inside_quotes() {
   test_tokens("\"'\"", "tokens (1):\n"
-                       "  [0] WORD(\"'\")\n");
+                       "  [0] WORD(\"\"'\"\")\n");
 
   test_tokens("'\"'", "tokens (1):\n"
-                      "  [0] WORD(\"\"\")\n");
+                      "  [0] WORD(\"'\"'\")\n");
 
   test_tokens("'it'\"'\"'s'", "tokens (1):\n"
-                              "  [0] WORD(\"it's\")\n");
+                              "  [0] WORD(\"'it'\"'\"'s'\")\n");
 }
 
 static void test_operators_and_blanks_inside_quotes() {
   test_tokens("\"a b\"", "tokens (1):\n"
-                         "  [0] WORD(\"a b\")\n");
+                         "  [0] WORD(\"\"a b\"\")\n");
 
   test_tokens("a\"|\"b", "tokens (1):\n"
-                         "  [0] WORD(\"a|b\")\n");
+                         "  [0] WORD(\"a\"|\"b\")\n");
 
   test_tokens("echo \"a;b\";ls", "tokens (4):\n"
                                  "  [0] WORD(\"echo\")\n"
-                                 "  [1] WORD(\"a;b\")\n"
+                                 "  [1] WORD(\"\"a;b\"\")\n"
                                  "  [2] SEQUENCE\n"
                                  "  [3] WORD(\"ls\")\n");
 
   test_tokens("\"a\nb\"\n", "tokens (2):\n"
-                            "  [0] WORD(\"a\nb\")\n"
+                            "  [0] WORD(\"\"a\nb\"\")\n"
                             "  [1] EOL\n");
 }
 
