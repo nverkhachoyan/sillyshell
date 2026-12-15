@@ -65,19 +65,8 @@ static int is_blank(char c) { return c == ' ' || c == '\t'; }
 static int is_operator(unsigned char c) {
   return operators[c].single.type != TOK_WORD;
 }
-static int is_word_char(char c) {
-  return !is_blank(c) && !is_operator((unsigned char)c);
-}
-
-static int tok_word(Token *out, const char *s, size_t len) {
-  char *copy = malloc(len + 1);
-  if (copy == NULL)
-    return -1;
-  memcpy(copy, s, len);
-  copy[len] = '\0';
-  *out = (Token){.type = TOK_WORD, .value.word = {.data = copy, .len = len}};
-  return 0;
-}
+static int is_quote(char c) { return c == '\"' || c == '\''; }
+static int is_NUL(char c) { return c == '\0'; }
 
 static char peek_ahead(const char *line, size_t n, size_t i) {
   if (i + 1 >= n)
@@ -86,6 +75,62 @@ static char peek_ahead(const char *line, size_t n, size_t i) {
 }
 
 static void advance_cursor(size_t *cursor) { (*cursor)++; }
+
+static TokenizeResult tokenize_word(const char *line, size_t n, TokenVec *v,
+                                    size_t *cursor) {
+  size_t buf_size = n - *cursor;
+  size_t buf_len = 0;
+
+  char *buf = malloc(buf_size + 1);
+  if (buf == NULL)
+    return TOKENIZE_OUT_OF_MEM_ERR;
+
+  char quote = '\0';
+
+  while (*cursor < n) {
+    if (is_quote(line[*cursor])) {
+      // Opening quote
+      if (is_NUL(quote)) {
+        quote = line[*cursor];
+        advance_cursor(cursor);
+        continue;
+      }
+
+      // Closing quote
+      if (line[*cursor] == quote) {
+        quote = '\0';
+        advance_cursor(cursor);
+        continue;
+      }
+    }
+
+    if (is_NUL(quote) && (is_blank(line[*cursor]) ||
+                          is_operator((unsigned char)line[*cursor]))) {
+      break;
+    } else {
+      buf[buf_len] = line[*cursor];
+      buf_len++;
+      advance_cursor(cursor);
+    }
+  }
+
+  if (quote != '\0') {
+    free(buf);
+    return TOKENIZE_SYNTAX_ERR;
+  }
+
+  buf[buf_len] = '\0';
+
+  Token tok = {.type = TOK_WORD, .value.word = {.data = buf, .len = buf_len}};
+  if (push_token(v, tok) == -1) {
+    tok.value.word.data = NULL;
+    tok.value.word.len = 0;
+    free(buf);
+    return TOKENIZE_OUT_OF_MEM_ERR;
+  }
+
+  return TOKENIZE_OK;
+}
 
 TokenizeResult tokenize(const char *line, size_t n, TokenVec *token_vec) {
   size_t i = 0;
@@ -118,22 +163,10 @@ TokenizeResult tokenize(const char *line, size_t n, TokenVec *token_vec) {
         return TOKENIZE_OUT_OF_MEM_ERR;
       }
     } else {
-      size_t start = i;
-      while ((i < n) && is_word_char(line[i])) {
-        advance_cursor(&i);
-      }
-      // At least one word character must have been consumed
-      assert(i > start);
-
-      Token tok;
-      if (tok_word(&tok, line + start, i - start) == -1) {
+      TokenizeResult word_result = tokenize_word(line, n, token_vec, &i);
+      if (word_result != TOKENIZE_OK) {
         free_token_vec(token_vec);
-        return TOKENIZE_OUT_OF_MEM_ERR;
-      }
-      if (push_token(token_vec, tok) == -1) {
-        free(tok.value.word.data);
-        free_token_vec(token_vec);
-        return TOKENIZE_OUT_OF_MEM_ERR;
+        return word_result;
       }
     }
   }
