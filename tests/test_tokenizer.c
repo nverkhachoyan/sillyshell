@@ -199,6 +199,91 @@ static void test_unclosed_quotes() {
   test_tokens("\"abc'", "syntax error\n");
 }
 
+static void test_backslash_escapes() {
+  // Unquoted: backslash prevents blanks, operators, and quotes from splitting
+  test_tokens("a\\ b", "tokens (1):\n"
+                       "  [0] WORD(\"a\\ b\")\n");
+
+  test_tokens("a\\\tb", "tokens (1):\n"
+                        "  [0] WORD(\"a\\\tb\")\n");
+
+  test_tokens("\\ a", "tokens (1):\n"
+                      "  [0] WORD(\"\\ a\")\n");
+
+  test_tokens("a\\ ", "tokens (1):\n"
+                      "  [0] WORD(\"a\\ \")\n");
+
+  test_tokens("a\\|b", "tokens (1):\n"
+                       "  [0] WORD(\"a\\|b\")\n");
+
+  test_tokens("\\|", "tokens (1):\n"
+                     "  [0] WORD(\"\\|\")\n");
+
+  test_tokens("a\\;b;c", "tokens (3):\n"
+                         "  [0] WORD(\"a\\;b\")\n"
+                         "  [1] SEQUENCE\n"
+                         "  [2] WORD(\"c\")\n");
+
+  test_tokens("\\\"", "tokens (1):\n"
+                      "  [0] WORD(\"\\\"\")\n");
+
+  test_tokens("\\'", "tokens (1):\n"
+                     "  [0] WORD(\"\\'\")\n");
+
+  test_tokens("\\\"a b", "tokens (2):\n"
+                         "  [0] WORD(\"\\\"a\")\n"
+                         "  [1] WORD(\"b\")\n");
+
+  // Double quotes: escaped quote stays inside; escaped backslash lets quote
+  // close
+  test_tokens("\"a\\\"b\"", "tokens (1):\n"
+                            "  [0] WORD(\"\"a\\\"b\"\")\n");
+
+  test_tokens("\"a\\\\\"", "tokens (1):\n"
+                           "  [0] WORD(\"\"a\\\\\"\")\n");
+
+  test_tokens("\"a\\\\\" b", "tokens (2):\n"
+                             "  [0] WORD(\"\"a\\\\\"\")\n"
+                             "  [1] WORD(\"b\")\n");
+
+  // Single quotes: backslash is ordinary and cannot escape the closing quote
+  test_tokens("'a\\'", "tokens (1):\n"
+                       "  [0] WORD(\"'a\\'\")\n");
+
+  test_tokens("'a\\' b", "tokens (2):\n"
+                         "  [0] WORD(\"'a\\'\")\n"
+                         "  [1] WORD(\"b\")\n");
+
+  // Even trailing backslashes and mid-input escaped newline
+  test_tokens("a\\\\", "tokens (1):\n"
+                       "  [0] WORD(\"a\\\\\")\n");
+
+  test_tokens("a\\\\\n", "tokens (2):\n"
+                         "  [0] WORD(\"a\\\\\")\n"
+                         "  [1] EOL\n");
+
+  test_tokens("a\\\nb", "tokens (1):\n"
+                        "  [0] WORD(\"a\\\nb\")\n");
+}
+
+static void test_backslash_errors() {
+  test_tokens("\\", "syntax error\n");
+
+  test_tokens("a\\", "syntax error\n");
+
+  test_tokens("ls \\", "syntax error\n");
+
+  test_tokens("\\\n", "syntax error\n");
+
+  test_tokens("ls \\\n", "syntax error\n");
+
+  test_tokens("a\\\\\\", "syntax error\n");
+
+  test_tokens("a\\\\\\\n", "syntax error\n");
+
+  test_tokens("\"a\\\"", "syntax error\n");
+}
+
 int main(void) {
   test_single_and_double_operators();
   test_adjacent_and_greedy_operators();
@@ -207,6 +292,8 @@ int main(void) {
   test_quotes_inside_quotes();
   test_operators_and_blanks_inside_quotes();
   test_unclosed_quotes();
+  test_backslash_escapes();
+  test_backslash_errors();
 
   if (failures > 0) {
     fprintf(stderr, "%d test(s) failed\n", failures);
