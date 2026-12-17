@@ -49,7 +49,8 @@ typedef struct TokenVec {
 typedef enum TokenizeResult {
   TOKENIZE_OK,
   TOKENIZE_SYNTAX_ERR,
-  TOKENIZE_OUT_OF_MEM_ERR
+  TOKENIZE_OUT_OF_MEM_ERR,
+  TOKENIZE_INCOMPLETE
 } TokenizeResult;
 
 /*

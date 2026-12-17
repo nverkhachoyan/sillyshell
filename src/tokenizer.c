@@ -1,6 +1,7 @@
 #include "tokenizer.h"
 #include <assert.h>
 #include <fcntl.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -93,13 +94,7 @@ static TokenizeResult tokenize_word(const char *line, size_t n, TokenVec *v,
 
   while (*cursor < n) {
     if (quote != '\'' && line[*cursor] == '\\') {
-      if (*cursor + 2 == n && line[*cursor + 1] == '\n') {
-        return TOKENIZE_SYNTAX_ERR;
-      }
-
-      if (*cursor + 1 == n) {
-        return TOKENIZE_SYNTAX_ERR;
-      }
+      assert(*cursor + 1 < n);
 
       advance_cursor(cursor);
       advance_cursor(cursor);
@@ -122,9 +117,7 @@ static TokenizeResult tokenize_word(const char *line, size_t n, TokenVec *v,
     advance_cursor(cursor);
   }
 
-  if (quote != '\0') {
-    return TOKENIZE_SYNTAX_ERR;
-  }
+  assert(quote == '\0');
 
   Token tok;
   if (malloc_word_token(&tok, line + start, *cursor - start) == -1) {
@@ -139,22 +132,99 @@ static TokenizeResult tokenize_word(const char *line, size_t n, TokenVec *v,
   return TOKENIZE_OK;
 }
 
-TokenizeResult tokenize(const char *line, size_t n, TokenVec *token_vec) {
-  size_t i = 0;
+static TokenizeResult pre_tokenize_pass(char **out, size_t *out_len,
+                                        const char *input, size_t n) {
+  *out = NULL;
+  *out_len = 0;
 
+  if (n == 0) {
+    return TOKENIZE_OK;
+  }
+
+  char *buf = malloc(n);
+  if (buf == NULL) {
+    return TOKENIZE_OUT_OF_MEM_ERR;
+  }
+
+  TokenizeResult status = TOKENIZE_OK;
+  char quote = '\0';
+  size_t buf_len = 0;
+
+  for (size_t i = 0; i < n; i++) {
+    char c = input[i];
+
+    if (quote != '\'' && c == '\\') {
+      if (i + 1 == n) {
+        status = TOKENIZE_INCOMPLETE;
+        goto cleanup;
+      }
+
+      char next = input[i + 1];
+      i++;
+
+      if (next == '\n') {
+        if (i + 1 == n) {
+          status = TOKENIZE_INCOMPLETE;
+          goto cleanup;
+        }
+        continue;
+      }
+
+      buf[buf_len++] = c;
+      buf[buf_len++] = next;
+      continue;
+    }
+
+    if (is_quote(c)) {
+      if (is_NUL(quote)) {
+        quote = c;
+      } else if (c == quote) {
+        quote = '\0';
+      }
+    }
+
+    buf[buf_len++] = c;
+  }
+
+  if (quote != '\0') {
+    status = TOKENIZE_INCOMPLETE;
+    goto cleanup;
+  }
+
+  *out_len = buf_len;
+  *out = buf;
+  return TOKENIZE_OK;
+
+cleanup:
+  free(buf);
+  return status;
+}
+
+TokenizeResult tokenize(const char *input, size_t n, TokenVec *token_vec) {
   assert(token_vec != NULL);
   assert(token_vec->len == 0);
 
-  while (i < n) {
-    while (i < n && (is_blank(line[i]))) {
+  TokenizeResult status = TOKENIZE_OK;
+  char *buf = NULL;
+  size_t buf_len = 0;
+
+  TokenizeResult pre_pass_result = pre_tokenize_pass(&buf, &buf_len, input, n);
+  if (pre_pass_result != TOKENIZE_OK) {
+    status = pre_pass_result;
+    goto cleanup;
+  }
+
+  size_t i = 0;
+  while (i < buf_len) {
+    while (i < buf_len && (is_blank(buf[i]))) {
       advance_cursor(&i);
     }
 
-    if (i >= n)
+    if (i >= buf_len)
       break;
 
-    unsigned char current = line[i];
-    unsigned char next = peek_ahead(line, n, i);
+    unsigned char current = buf[i];
+    unsigned char next = peek_ahead(buf, buf_len, i);
 
     if (is_operator(current)) {
       Token tok = operators[current].single;
@@ -166,19 +236,24 @@ TokenizeResult tokenize(const char *line, size_t n, TokenVec *token_vec) {
       }
 
       if (push_token(token_vec, tok) != 0) {
-        free_token_vec(token_vec);
-        return TOKENIZE_OUT_OF_MEM_ERR;
+        status = TOKENIZE_OUT_OF_MEM_ERR;
+        goto cleanup;
       }
     } else {
-      TokenizeResult word_result = tokenize_word(line, n, token_vec, &i);
+      TokenizeResult word_result = tokenize_word(buf, buf_len, token_vec, &i);
       if (word_result != TOKENIZE_OK) {
-        free_token_vec(token_vec);
-        return word_result;
+        status = word_result;
+        goto cleanup;
       }
     }
   }
 
-  return TOKENIZE_OK;
+cleanup:
+  free(buf);
+  if (status != TOKENIZE_OK) {
+    free_token_vec(token_vec);
+  }
+  return status;
 }
 
 const char *tokenize_strerror(TokenizeResult e) {
@@ -189,6 +264,8 @@ const char *tokenize_strerror(TokenizeResult e) {
     return "out of memory";
   case TOKENIZE_SYNTAX_ERR:
     return "syntax error";
+  case TOKENIZE_INCOMPLETE:
+    return "incomplete input";
   }
 
   return "unknown error";

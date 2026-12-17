@@ -130,7 +130,7 @@ static void test_whitespace_and_escape_sequences() {
 }
 
 static void test_quoted_words() {
-  test_tokens(" \"", "syntax error\n");
+  test_tokens(" \"", "incomplete input\n");
 
   test_tokens("\"\"", "tokens (1):\n"
                       "  [0] WORD(\"\"\"\")\n");
@@ -190,13 +190,13 @@ static void test_operators_and_blanks_inside_quotes() {
 }
 
 static void test_unclosed_quotes() {
-  test_tokens("ls \"", "syntax error\n");
+  test_tokens("ls \"", "incomplete input\n");
 
-  test_tokens("echo 'abc", "syntax error\n");
+  test_tokens("echo 'abc", "incomplete input\n");
 
-  test_tokens("a | b \"c", "syntax error\n");
+  test_tokens("a | b \"c", "incomplete input\n");
 
-  test_tokens("\"abc'", "syntax error\n");
+  test_tokens("\"abc'", "incomplete input\n");
 }
 
 static void test_backslash_escapes() {
@@ -263,25 +263,54 @@ static void test_backslash_escapes() {
                          "  [1] EOL\n");
 
   test_tokens("a\\\nb", "tokens (1):\n"
-                        "  [0] WORD(\"a\\\nb\")\n");
+                        "  [0] WORD(\"ab\")\n");
 }
 
 static void test_backslash_errors() {
-  test_tokens("\\", "syntax error\n");
+  test_tokens("\\", "incomplete input\n");
 
-  test_tokens("a\\", "syntax error\n");
+  test_tokens("a\\", "incomplete input\n");
 
-  test_tokens("ls \\", "syntax error\n");
+  test_tokens("ls \\", "incomplete input\n");
 
-  test_tokens("\\\n", "syntax error\n");
+  test_tokens("\\\n", "incomplete input\n");
 
-  test_tokens("ls \\\n", "syntax error\n");
+  test_tokens("ls \\\n", "incomplete input\n");
 
-  test_tokens("a\\\\\\", "syntax error\n");
+  test_tokens("a\\\\\\", "incomplete input\n");
 
-  test_tokens("a\\\\\\\n", "syntax error\n");
+  test_tokens("a\\\\\\\n", "incomplete input\n");
 
-  test_tokens("\"a\\\"", "syntax error\n");
+  test_tokens("\"a\\\"", "incomplete input\n");
+}
+
+static void test_line_continuations() {
+  test_tokens("echo \\\n hello\n", "tokens (3):\n"
+                                    "  [0] WORD(\"echo\")\n"
+                                    "  [1] WORD(\"hello\")\n"
+                                    "  [2] EOL\n");
+
+  test_tokens("\"a\\\nb\"\n", "tokens (2):\n"
+                              "  [0] WORD(\"\"ab\"\")\n"
+                              "  [1] EOL\n");
+
+  test_tokens("'a\\\nb'\n", "tokens (2):\n"
+                            "  [0] WORD(\"'a\\\nb'\")\n"
+                            "  [1] EOL\n");
+
+  test_tokens("\"a\\\\\nb\"\n", "tokens (2):\n"
+                                "  [0] WORD(\"\"a\\\\\nb\"\")\n"
+                                "  [1] EOL\n");
+
+  test_tokens("|\\\n|\n", "tokens (2):\n"
+                          "  [0] OR\n"
+                          "  [1] EOL\n");
+
+  test_tokens("a\\\n\n", "tokens (2):\n"
+                         "  [0] WORD(\"a\")\n"
+                         "  [1] EOL\n");
+
+  test_tokens("\\\n\\\n", "incomplete input\n");
 }
 
 int main(void) {
@@ -294,6 +323,7 @@ int main(void) {
   test_unclosed_quotes();
   test_backslash_escapes();
   test_backslash_errors();
+  test_line_continuations();
 
   if (failures > 0) {
     fprintf(stderr, "%d test(s) failed\n", failures);
