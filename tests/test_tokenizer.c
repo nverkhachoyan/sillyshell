@@ -1,5 +1,6 @@
 #include "../src/tokenizer.h"
 #include "tests.h"
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,10 +20,14 @@ static int check_token_vec(const char *file, int line, const TokenVec *v) {
   }
   for (size_t i = 0; i < v->len; i++) {
     const Token *t = &v->arr[i];
-    if (t->type == TOK_WORD) {
+    const RedirPayload *r = &t->value.redir;
+
+    switch (t->type) {
+    case TOK_WORD:
       if (t->value.word.data == NULL) {
         TEST_FAIL_AT(file, line, "token [%zu] WORD has NULL data", i);
       } else if (t->value.word.len == 0) {
+        // Holds only while words keep their raw text: "" is 2 bytes, not 0.
         TEST_FAIL_AT(file, line, "token [%zu] WORD has len 0", i);
       } else if (t->value.word.data[t->value.word.len] != '\0') {
         TEST_FAIL_AT(file, line, "token [%zu] WORD has no NUL at data[len]", i);
@@ -30,6 +35,45 @@ static int check_token_vec(const char *file, int line, const TokenVec *v) {
         TEST_FAIL_AT(file, line, "token [%zu] WORD len is %zu, strlen is %zu",
                      i, t->value.word.len, strlen(t->value.word.data));
       }
+      break;
+    case TOK_REDIR_OUT:
+      if (r->fd != 1) {
+        TEST_FAIL_AT(file, line, "token [%zu] REDIR_OUT has fd %d, want 1", i,
+                     r->fd);
+      } else if (r->flags != (O_WRONLY | O_CREAT | O_TRUNC) &&
+                 r->flags != (O_WRONLY | O_CREAT | O_APPEND)) {
+        TEST_FAIL_AT(file, line,
+                     "token [%zu] REDIR_OUT has flags %#o, want "
+                     "O_WRONLY|O_CREAT plus O_TRUNC or O_APPEND",
+                     i, (unsigned)r->flags);
+      }
+      break;
+    case TOK_REDIR_IN:
+      if (r->fd != 0) {
+        TEST_FAIL_AT(file, line, "token [%zu] REDIR_IN has fd %d, want 0", i,
+                     r->fd);
+      } else if (r->flags != O_RDONLY) {
+        TEST_FAIL_AT(file, line,
+                     "token [%zu] REDIR_IN has flags %#o, want O_RDONLY", i,
+                     (unsigned)r->flags);
+      }
+      break;
+    case TOK_HEREDOC:
+      if (r->fd != 0) {
+        TEST_FAIL_AT(file, line, "token [%zu] HEREDOC has fd %d, want 0", i,
+                     r->fd);
+      }
+      break;
+    case TOK_PIPE:
+    case TOK_OR:
+    case TOK_BACKGROUND:
+    case TOK_AND:
+    case TOK_SEQUENCE:
+    case TOK_EOL:
+      break;
+    default:
+      TEST_FAIL_AT(file, line, "token [%zu] has unknown type %d", i,
+                   (int)t->type);
     }
   }
 
@@ -278,6 +322,7 @@ static void test_backslash_escapes(void) {
                          "  [0] WORD(\"\\\"a\")\n"
                          "  [1] WORD(\"b\")\n");
 
+  // In double quotes, \" doesn't close the quote, but \\ lets the next " close
   test_tokens("\"a\\\"b\"", "tokens (1):\n"
                             "  [0] WORD(\"\"a\\\"b\"\")\n");
 
@@ -288,6 +333,7 @@ static void test_backslash_escapes(void) {
                              "  [0] WORD(\"\"a\\\\\"\")\n"
                              "  [1] WORD(\"b\")\n");
 
+  // In single quotes a backslash is ordinary, so it can't escape the '
   test_tokens("'a\\'", "tokens (1):\n"
                        "  [0] WORD(\"'a\\'\")\n");
 
@@ -302,6 +348,7 @@ static void test_backslash_escapes(void) {
                          "  [0] WORD(\"a\\\\\")\n"
                          "  [1] EOL\n");
 
+  // Unlike other escapes, a line continuation is removed from the word
   test_tokens("a\\\nb", "tokens (1):\n"
                         "  [0] WORD(\"ab\")\n");
 }
