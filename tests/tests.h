@@ -1,5 +1,5 @@
-#ifndef SOMESHELL_TESTS_H
-#define SOMESHELL_TESTS_H
+#ifndef SILLYSHELL_TESTS_H
+#define SILLYSHELL_TESTS_H
 
 #include <stddef.h>
 #include <stdio.h>

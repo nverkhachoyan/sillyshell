@@ -44,7 +44,7 @@ static void expect_strbuf_at(const char *file, int line, const char *what,
   }
   if (memcmp(buf->data, want, want_len) != 0) {
     TEST_FAIL_AT(file, line,
-                 "%s: data differs (set SOMESHELL_DEBUG to see both)", what);
+                 "%s: data differs (set SILLYSHELL_DEBUG to see both)", what);
     return;
   }
   if (buf->data[buf->len] != '\0') {

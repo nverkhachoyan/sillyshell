@@ -10,7 +10,7 @@ static int test_debug_enabled(void) {
   static int enabled = -1;
 
   if (enabled == -1) {
-    enabled = getenv("SOMESHELL_DEBUG") != NULL;
+    enabled = getenv("SILLYSHELL_DEBUG") != NULL;
   }
   return enabled;
 }
